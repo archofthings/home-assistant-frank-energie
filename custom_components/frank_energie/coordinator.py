@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import logging
+from copy import copy
+from dataclasses import replace
 from datetime import date, datetime, timedelta, tzinfo
 from collections.abc import Awaitable, Callable
 from typing import Any, TypedDict
@@ -259,12 +261,46 @@ class FrankEnergieCoordinator(DataUpdateCoordinator):
         if tomorrow is None or len(tomorrow.all) == 0:
             return today
 
+        # On the day a contract switches resolution (e.g. PT60M today, PT15M
+        # tomorrow), split the coarser day's slots so both days line up.
+        target = min(today.resolution_minutes, tomorrow.resolution_minutes)
+        if target > 0 and today.resolution_minutes != tomorrow.resolution_minutes:
+            today = FrankEnergieCoordinator._resample(today, target)
+            tomorrow = FrankEnergieCoordinator._resample(tomorrow, target)
+
         try:
             return today + tomorrow
         except ValueError as ex:
             # E.g. mismatched energy types/resolutions between today and tomorrow.
             LOGGER.warning("Could not merge today's and tomorrow's prices (%s), using today's prices only", ex)
             return today
+
+    @staticmethod
+    def _resample(data: PriceData, minutes: int) -> PriceData:
+        """Return `data` with every slot split into `minutes`-long slots at the same price.
+
+        Returns `data` unchanged when a slot is not a whole multiple of `minutes`,
+        so the caller's merge still rejects the mismatch instead of mixing resolutions.
+        """
+        step = timedelta(minutes=minutes)
+        if data.resolution_minutes == minutes or any(
+            (price.date_till - price.date_from) % step for price in data.price_data
+        ):
+            return data
+
+        slots = []
+        for price in data.price_data:
+            start, end = price.date_from, price.date_till
+            while start < end:
+                slot = copy(price)
+                slot.date_from, slot.date_till = start, start + step
+                slots.append(slot)
+                start += step
+
+        resampled = replace(data, prices=[])
+        resampled.price_data = slots
+        resampled.resolution_minutes = minutes
+        return resampled
 
     @property
     def prices_timezone(self) -> str:
