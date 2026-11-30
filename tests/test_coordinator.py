@@ -496,10 +496,62 @@ async def test_missing_electricity_fallback_always_uses_pt15m_resolution(coordin
         assert call.kwargs.get("resolution") == "PT15M"
 
 
-async def test_merge_mismatched_resolutions_returns_today_only(coordinator):
-    """_merge() must not crash when today and tomorrow have different resolutions."""
-    today = build_price_data(dt_util.now(), [0.2] * 4, "electricity", resolution_minutes=15)
-    tomorrow = build_price_data(dt_util.now() + timedelta(days=1), [0.3] * 2, "electricity", resolution_minutes=60)
+def _slots(data):
+    """Return (from, minutes, total price) for every slot of a PriceData."""
+    return [
+        (p.date_from, int((p.date_till - p.date_from).total_seconds() // 60), round(p.total, 6))
+        for p in data.price_data
+    ]
+
+
+async def test_merge_hourly_today_with_quarter_hourly_tomorrow(coordinator):
+    """On a PT60M -> PT15M switch, today's hours are split into quarters and merged with tomorrow."""
+    start = dt_util.now().replace(minute=0, second=0, microsecond=0)
+    today = build_price_data(start, [0.2, 0.4], "electricity", resolution_minutes=60)
+    tomorrow = build_price_data(start + timedelta(days=1), [0.1, 0.3, 0.5, 0.7], "electricity", resolution_minutes=15)
+
+    merged = FrankEnergieCoordinator._merge(today, tomorrow)
+
+    slots = _slots(merged)
+    assert merged.resolution_minutes == 15
+    assert len(slots) == 12
+    assert all(minutes == 15 for _, minutes, _ in slots)
+    assert [price for _, _, price in slots] == [0.2] * 4 + [0.4] * 4 + [0.1, 0.3, 0.5, 0.7]
+    assert slots[0][0] == today.price_data[0].date_from
+    assert slots[8][0] == tomorrow.price_data[0].date_from
+
+
+async def test_merge_quarter_hourly_today_with_hourly_tomorrow(coordinator):
+    """A PT15M -> PT60M switch merges too, with tomorrow's hours split into quarters."""
+    start = dt_util.now().replace(minute=0, second=0, microsecond=0)
+    today = build_price_data(start, [0.2] * 4, "electricity", resolution_minutes=15)
+    tomorrow = build_price_data(start + timedelta(days=1), [0.3, 0.6], "electricity", resolution_minutes=60)
+
+    merged = FrankEnergieCoordinator._merge(today, tomorrow)
+
+    assert merged.resolution_minutes == 15
+    assert [price for _, minutes, price in _slots(merged) if minutes == 15] == [0.2] * 4 + [0.3] * 4 + [0.6] * 4
+
+
+async def test_merge_mismatched_resolutions_does_not_mutate_inputs(coordinator):
+    """Splitting slots for a merge leaves the original today/tomorrow PriceData untouched."""
+    start = dt_util.now().replace(minute=0, second=0, microsecond=0)
+    today = build_price_data(start, [0.2, 0.4], "electricity", resolution_minutes=60)
+    tomorrow = build_price_data(start + timedelta(days=1), [0.1] * 4, "electricity", resolution_minutes=15)
+    today_before, tomorrow_before = _slots(today), _slots(tomorrow)
+
+    FrankEnergieCoordinator._merge(today, tomorrow)
+
+    assert _slots(today) == today_before
+    assert today.resolution_minutes == 60
+    assert _slots(tomorrow) == tomorrow_before
+
+
+async def test_merge_indivisible_resolutions_returns_today_only(coordinator):
+    """When slots cannot be split evenly (60 vs 45 minutes), _merge() still falls back to today only."""
+    start = dt_util.now().replace(minute=0, second=0, microsecond=0)
+    today = build_price_data(start, [0.2] * 2, "electricity", resolution_minutes=60)
+    tomorrow = build_price_data(start + timedelta(days=1), [0.3] * 2, "electricity", resolution_minutes=45)
 
     merged = FrankEnergieCoordinator._merge(today, tomorrow)
 
