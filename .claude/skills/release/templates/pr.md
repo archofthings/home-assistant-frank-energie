@@ -22,5 +22,3 @@
 - `pytest`: <N> passed. `flake8` (CI settings): clean.
 - <regression tests added, if any>
 - <"Not tested against a live Home Assistant instance." or what was verified live>
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
