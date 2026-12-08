@@ -43,6 +43,7 @@ The [release notes](https://github.com/archofthings/home-assistant-frank-energie
 
 | Version | Main additions |
 |---|---|
+| 1.9 | Faster startup (data is fetched in parallel); *Account* sensor group with the weighted average electricity, gas and feed-in prices of the month, Smart feed-in status (used by the feed-in price sensor), app notice, trees planted and referred friends |
 | 1.8 | Hourly prices for entries without a login; prices keep working when costs or invoices fail; settings are asked during setup (1.8.2); cost data refreshes together when one part has a new day, *Monthly cost difference until now* and *Fixed costs this month until now* sensors (1.8.3); hourly retry while yesterday's gas or electricity data is not complete yet, *Current electricity feed-in price* sensor with its own sensor group and two settings (1.8.4); tomorrow's and upcoming prices keep working on the day the contract switches price resolution (1.8.5) |
 | 1.7 | Energy dashboard statistics; *Only when cheap*; correction invoices added up per period |
 | 1.6 | *Tomorrow's prices available*; total this year and last year; *Price resolution* sensor; Dutch and English entity names |
