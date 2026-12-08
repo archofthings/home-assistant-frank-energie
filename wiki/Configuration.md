@@ -113,6 +113,7 @@ Only shown when you are **not logged in**.
 - The hourly prices come from Frank Energie itself; the integration does not calculate them. They equal the average of the four quarters of that hour.
 - With *Per hour*, all price sensors, the `prices` attributes, the price analysis and the `get_prices` action use hourly prices.
 - **Logged in?** The option is hidden: your prices follow the price resolution of your contract. Change that with Frank Energie, not in Home Assistant. The **Price resolution** sensor shows your contract's resolution, see [Sensors](Sensors#price-resolution).
+- **Resolution switch day** (version 1.8.5 or newer): on the day your contract changes from hourly to quarter-hour prices (or back), the hourly day's prices are split into quarter-hours at the same price, so tomorrow's and upcoming prices keep working. That day's `prices` attribute then lists quarter-hours; averages, lowest and highest are unchanged.
 
 ### Sensor groups
 
