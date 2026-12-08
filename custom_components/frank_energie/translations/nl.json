@@ -190,7 +190,8 @@
                 "daily_usage": "Dagelijks verbruik en kosten (gisteren)",
                 "monthly_usage": "Maandelijks verbruik en kosten",
                 "energy_statistics": "Statistieken voor het energiedashboard (verbruik en kosten per uur)",
-                "feed_in_price": "Terugleverprijs"
+                "feed_in_price": "Terugleverprijs",
+                "account": "Account (slim terugleveren, gewogen prijzen, meldingen, beloningen, bomen)"
             }
         }
     },
@@ -364,6 +365,21 @@
                     "pt15m": "Per kwartier",
                     "pt60m": "Per uur"
                 }
+            },
+            "weighted_average_electricity_price": {
+                "name": "Gewogen gemiddelde stroomprijs"
+            },
+            "weighted_average_gas_price": {
+                "name": "Gewogen gemiddelde gasprijs"
+            },
+            "weighted_average_feed_in_price": {
+                "name": "Gewogen gemiddelde terugleverprijs"
+            },
+            "trees_planted": {
+                "name": "Geplante bomen"
+            },
+            "referred_friends": {
+                "name": "Aangebrachte vrienden"
             }
         },
         "binary_sensor": {
@@ -375,6 +391,12 @@
             },
             "cheapest_period_now": {
                 "name": "Goedkoopste elektriciteitsperiode nu"
+            },
+            "smart_feed_in": {
+                "name": "Slim terugleveren actief"
+            },
+            "app_notice": {
+                "name": "App-melding"
             }
         }
     },

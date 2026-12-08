@@ -1,4 +1,5 @@
 """Tests for FrankEnergieCoordinator."""
+import asyncio
 from datetime import date, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, create_autospec
 
@@ -886,8 +887,8 @@ async def test_renew_token_network_error_does_not_retry_fetch(coordinator, api):
     with pytest.raises(UpdateFailed):
         await coordinator._async_update_data()
 
-    # Only the first attempt's call to today's prices, never a retry.
-    assert api.prices.await_count == 1
+    # Only the first attempt (today + tomorrow, fetched concurrently), never a retry.
+    assert api.prices.await_count == 2
     api.renew_token.assert_awaited_once()
 
 
@@ -1136,3 +1137,53 @@ async def test_maintenance_window_skips_api_call_only_with_usable_cached_data(
     if in_window_with_usable_data:
         assert data[const.DATA_ELECTRICITY] is stale_electricity
         assert data[const.DATA_GAS] is stale_gas
+
+
+async def test_fetch_all_runs_the_four_fetches_concurrently(coordinator, api):
+    """Today's prices only finish once the invoices fetch has started: sequential code would time out."""
+    api.is_authenticated = True
+    api.user_country.return_value = make_me("NL")
+    invoices_started = asyncio.Event()
+    market_prices = build_market_prices(dt_util.now(), [0.2] * 24, [1.0] * 24)
+
+    async def user_prices(start_date, country, *args, **kwargs):
+        await asyncio.wait_for(invoices_started.wait(), timeout=1)
+        return market_prices
+
+    async def invoices(site_reference):
+        invoices_started.set()
+        return Invoices.empty()
+
+    api.user_prices.side_effect = user_prices
+    api.invoices.side_effect = invoices
+    api.month_summary.return_value = make_month_summary()
+
+    await coordinator._async_update_data()
+
+    api.invoices.assert_awaited_once()
+
+
+@pytest.mark.parametrize("auth_source", ["month_summary", "invoices", "tomorrow"])
+async def test_auth_error_takes_precedence_over_other_fetch_errors(coordinator, api, auth_source):
+    """An auth error from any concurrent fetch wins, so token renewal still runs."""
+    api.is_authenticated = True
+    api.user_country.return_value = make_me("NL")
+    market_prices = build_market_prices(dt_util.now(), [0.2] * 24, [1.0] * 24)
+    today = dt_util.now().date()
+
+    async def user_prices(start_date, *args, **kwargs):
+        if start_date == today:
+            raise NetworkError("today failed")
+        if auth_source == "tomorrow":
+            raise AuthException("token expired")
+        return market_prices
+
+    api.user_prices.side_effect = user_prices
+    api.month_summary.side_effect = AuthException("token expired") if auth_source == "month_summary" else None
+    api.invoices.side_effect = AuthException("token expired") if auth_source == "invoices" else None
+    api.renew_token.side_effect = NetworkError("renewal unreachable")
+
+    with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+
+    api.renew_token.assert_awaited_once()

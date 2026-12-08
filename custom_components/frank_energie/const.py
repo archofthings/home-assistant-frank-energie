@@ -70,6 +70,7 @@ SENSOR_GROUP_DAILY_USAGE = "daily_usage"
 SENSOR_GROUP_MONTHLY_USAGE = "monthly_usage"
 SENSOR_GROUP_ENERGY_STATISTICS = "energy_statistics"
 SENSOR_GROUP_FEED_IN_PRICE = "feed_in_price"
+SENSOR_GROUP_ACCOUNT = "account"
 SENSOR_GROUPS = (
     SENSOR_GROUP_DAILY_STATISTICS,
     SENSOR_GROUP_UPCOMING,
@@ -79,6 +80,7 @@ SENSOR_GROUPS = (
     SENSOR_GROUP_MONTHLY_USAGE,
     SENSOR_GROUP_ENERGY_STATISTICS,
     SENSOR_GROUP_FEED_IN_PRICE,
+    SENSOR_GROUP_ACCOUNT,
 )
 DEFAULT_SENSOR_GROUPS = [SENSOR_GROUP_DAILY_STATISTICS, SENSOR_GROUP_COSTS]
 
@@ -100,6 +102,7 @@ SENSOR_GROUPS_REQUIRE_LOGIN = (
     SENSOR_GROUP_DAILY_USAGE,
     SENSOR_GROUP_MONTHLY_USAGE,
     SENSOR_GROUP_ENERGY_STATISTICS,
+    SENSOR_GROUP_ACCOUNT,
 )
 
 # Maps each grouped sensor/binary_sensor entity description key to its
@@ -151,6 +154,13 @@ SENSOR_GROUP_BY_KEY: dict[str, str] = {
     "fixed_costs_month": SENSOR_GROUP_MONTHLY_USAGE,
     "fixed_costs_month_until_now": SENSOR_GROUP_MONTHLY_USAGE,
     "elec_feed_in": SENSOR_GROUP_FEED_IN_PRICE,
+    "weighted_average_electricity_price": SENSOR_GROUP_ACCOUNT,
+    "weighted_average_gas_price": SENSOR_GROUP_ACCOUNT,
+    "weighted_average_feed_in_price": SENSOR_GROUP_ACCOUNT,
+    "smart_feed_in": SENSOR_GROUP_ACCOUNT,
+    "app_notice": SENSOR_GROUP_ACCOUNT,
+    "trees_planted": SENSOR_GROUP_ACCOUNT,
+    "referred_friends": SENSOR_GROUP_ACCOUNT,
 }
 
 

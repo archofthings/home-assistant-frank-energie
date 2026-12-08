@@ -1,6 +1,7 @@
 """The Frank Energie component."""
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -18,9 +19,11 @@ from python_frank_energie import FrankEnergie
 from python_frank_energie.exceptions import AuthException, AuthRequiredException, FrankEnergieException
 from python_frank_energie.models import DeliverySite
 
+from .account import AccountCoordinator
 from .const import (
     DATA_MONTH_SUMMARY,
     DOMAIN,
+    SENSOR_GROUP_ACCOUNT,
     SENSOR_GROUP_COSTS,
     SENSOR_GROUP_DAILY_USAGE,
     SENSOR_GROUP_ENERGY_STATISTICS,
@@ -50,6 +53,7 @@ class FrankEnergieRuntimeData:
     price_analysis: PriceAnalysisCoordinator | None
     usage: UsageCoordinator | None
     contract: ContractCoordinator | None = None
+    account: AccountCoordinator | None = None
 
 
 type FrankEnergieConfigEntry = ConfigEntry[FrankEnergieRuntimeData]
@@ -199,6 +203,24 @@ def _async_setup_statistics_import(
     return _start_import
 
 
+def _async_create_account_coordinator(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    frank_coordinator: FrankEnergieCoordinator,
+    groups: set[str],
+    refreshes: list,
+) -> AccountCoordinator | None:
+    """Create the account coordinator (authenticated entry with the account group enabled) and queue its refresh.
+
+    Same rationale as the other optional coordinators: a failure must not prevent the integration from loading.
+    """
+    if not frank_coordinator.api.is_authenticated or SENSOR_GROUP_ACCOUNT not in groups:
+        return None
+    coordinator = AccountCoordinator(hass, entry, frank_coordinator)
+    refreshes.append(coordinator.async_refresh())
+    return coordinator
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the Frank Energie component from a config entry."""
 
@@ -242,12 +264,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # doesn't need to be checked either. It is only created at all when the
     # price_analysis sensor group is enabled: no timer, no solar fetch, and
     # no entities otherwise.
+    refreshes = []
     price_analysis_coordinator = None
     if SENSOR_GROUP_PRICE_ANALYSIS in groups:
         price_analysis_coordinator = PriceAnalysisCoordinator(hass, entry, frank_coordinator)
-        await price_analysis_coordinator.async_refresh()
-        for unsub in price_analysis_coordinator.async_setup_listeners():
-            entry.async_on_unload(unsub)
+        refreshes.append(price_analysis_coordinator.async_refresh())
 
     # Same rationale as the price analysis coordinator above: a failure here
     # should not prevent the rest of the integration from loading. Only
@@ -258,7 +279,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         SENSOR_GROUP_DAILY_USAGE in groups or SENSOR_GROUP_MONTHLY_USAGE in groups
     ):
         usage_coordinator = UsageCoordinator(hass, entry, frank_coordinator, groups)
-        await usage_coordinator.async_refresh()
+        refreshes.append(usage_coordinator.async_refresh())
 
     # Same rationale as the price analysis/usage coordinators above: a
     # failure here should not prevent the rest of the integration from
@@ -267,7 +288,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     contract_coordinator = None
     if frank_coordinator.api.is_authenticated and SENSOR_GROUP_COSTS in groups:
         contract_coordinator = ContractCoordinator(hass, entry, frank_coordinator)
-        await contract_coordinator.async_refresh()
+        refreshes.append(contract_coordinator.async_refresh())
+
+    account_coordinator = _async_create_account_coordinator(hass, entry, frank_coordinator, groups, refreshes)
+
+    # The initial refreshes are independent, so run them concurrently (async_refresh() does not raise).
+    await asyncio.gather(*refreshes)
+    if price_analysis_coordinator:
+        for unsub in price_analysis_coordinator.async_setup_listeners():
+            entry.async_on_unload(unsub)
 
     # Imports hourly usage and costs as Energy dashboard statistics. The first
     # import runs in the background so setup isn't delayed; API errors are logged, not raised.
@@ -282,6 +311,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         price_analysis=price_analysis_coordinator,
         usage=usage_coordinator,
         contract=contract_coordinator,
+        account=account_coordinator,
     )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

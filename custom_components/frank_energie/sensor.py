@@ -26,6 +26,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 from python_frank_energie.models import Difference, EnergyCategory, Price, PriceData
 
+from .account import AccountCoordinator, AccountData
 from .analysis import ClassifiedSlot, Window
 from .const import (
     ATTR_TIME,
@@ -876,6 +877,7 @@ async def async_setup_entry(
     price_analysis_coordinator = runtime_data.price_analysis
     usage_coordinator = runtime_data.usage
     contract_coordinator = runtime_data.contract
+    account_coordinator = runtime_data.account
     groups = enabled_groups(config_entry)
 
     # Add an entity for each sensor type, when authenticated is True, only
@@ -889,7 +891,9 @@ async def async_setup_entry(
         and key_enabled(description.key, groups)
     ]
     if key_enabled(FEED_IN_DESCRIPTION.key, groups):
-        entities.append(FrankEnergieFeedInSensor(frank_coordinator, FEED_IN_DESCRIPTION, config_entry))
+        entities.append(
+            FrankEnergieFeedInSensor(frank_coordinator, FEED_IN_DESCRIPTION, config_entry, account_coordinator)
+        )
     async_add_entities(entities, True)
 
     # price_analysis_coordinator is None when the price_analysis sensor group
@@ -932,6 +936,14 @@ async def async_setup_entry(
     # costs sensor group is disabled (see __init__.py).
     if contract_coordinator is not None:
         async_add_entities([PriceResolutionSensor(contract_coordinator, config_entry)], False)
+
+    # account_coordinator is None when the entry isn't authenticated or the account group is disabled.
+    if account_coordinator is not None:
+        async_add_entities(
+            [FrankEnergieAccountSensor(account_coordinator, description, config_entry)
+             for description in ACCOUNT_SENSOR_TYPES],
+            False,
+        )
 
 
 class FrankEnergieSensor(CoordinatorEntity, SensorEntity):
@@ -1052,11 +1064,32 @@ class FrankEnergieFeedInSensor(FrankEnergieSensor):
         coordinator: FrankEnergieCoordinator,
         description: FrankEnergieEntityDescription,
         entry: ConfigEntry,
+        account_coordinator: AccountCoordinator | None = None,
     ) -> None:
         """Initialize the sensor with the feed-in options of the entry."""
         self._markup = entry.options.get(CONF_FEED_IN_MARKUP, DEFAULT_FEED_IN_MARKUP)
-        self._smart_feed_in = entry.options.get(CONF_SMART_FEED_IN, DEFAULT_SMART_FEED_IN)
+        self._option_smart_feed_in = entry.options.get(CONF_SMART_FEED_IN, DEFAULT_SMART_FEED_IN)
+        self._account_coordinator = account_coordinator
         super().__init__(coordinator, description, entry)
+
+    @property
+    def _smart_feed_in_source(self) -> str:
+        """Return "account" when the detected Smart feed-in status is known, else "option"."""
+        data = self._account_coordinator.data if self._account_coordinator is not None else None
+        return "account" if data is not None and data.smart_feed_in is not None else "option"
+
+    @property
+    def _smart_feed_in(self) -> bool:
+        """Return the detected Smart feed-in status of the account, or the option when it is not known."""
+        if self._smart_feed_in_source == "account":
+            return self._account_coordinator.data.smart_feed_in.is_activated
+        return self._option_smart_feed_in
+
+    async def async_added_to_hass(self) -> None:
+        """Also update when the account coordinator reports a new Smart feed-in status."""
+        await super().async_added_to_hass()
+        if self._account_coordinator is not None:
+            self.async_on_remove(self._account_coordinator.async_add_listener(self._handle_coordinator_update))
 
     def _compute_native_value(self) -> StateType:
         """Compute the feed-in price of the current slot."""
@@ -1073,6 +1106,7 @@ class FrankEnergieFeedInSensor(FrankEnergieSensor):
             # Built from the unrounded prices (asdict() rounds to 3 decimals), so the list matches the state.
             tz = self.coordinator.prices_tzinfo
             return {
+                "smart_feed_in_source": self._smart_feed_in_source,
                 "prices": [
                     {
                         "from": price.date_from.astimezone(tz),
@@ -1365,3 +1399,121 @@ class PriceResolutionSensor(CoordinatorEntity, SensorEntity):
     def available(self) -> bool:
         """Unavailable when no electricity connection was found (ContractCoordinator.data is None)."""
         return super().available and self.coordinator.data is not None
+
+
+@dataclass
+class AccountEntityDescription(SensorEntityDescription):
+    """Describes an account sensor; the functions receive AccountData."""
+
+    value_fn: Callable[[AccountData], StateType] = None
+    attr_fn: Callable[[AccountData], dict[str, Any]] = lambda _data: {}
+
+
+def _weighted_category(data: AccountData, name: str) -> Any:
+    """Return the weighted price category (electricity, gas, feed_in), or None when absent."""
+    return getattr(data.weighted_prices, name) if data.weighted_prices is not None else None
+
+
+def _weighted_price(name: str) -> Callable[[AccountData], StateType]:
+    def value(data: AccountData) -> StateType:
+        category = _weighted_category(data, name)
+        return category.average_market_price if category is not None else None
+    return value
+
+
+def _weighted_attrs(name: str) -> Callable[[AccountData], dict[str, Any]]:
+    def attrs(data: AccountData) -> dict[str, Any]:
+        category = _weighted_category(data, name)
+        if category is None:
+            return {}
+        return {"average_market_price_plus": category.average_market_price_plus, "month": data.month}
+    return attrs
+
+
+def _rewards(data: AccountData) -> dict[str, Any] | None:
+    return data.rewards.get("userRewardsData") if data.rewards is not None else None
+
+
+def _referred_friends_attrs(data: AccountData) -> dict[str, Any]:
+    rewards = _rewards(data)
+    if rewards is None:
+        return {}
+    return {
+        "upcoming_rewards": len(rewards.get("upcomingRewards") or []),
+        "accepted_rewards": len(rewards.get("acceptedRewards") or []),
+    }
+
+
+ACCOUNT_SENSOR_TYPES: tuple[AccountEntityDescription, ...] = (
+    AccountEntityDescription(
+        key="weighted_average_electricity_price",
+        native_unit_of_measurement=f"{CURRENCY_EURO}/{UnitOfEnergy.KILO_WATT_HOUR}",
+        suggested_display_precision=3,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_weighted_price("electricity"),
+        attr_fn=_weighted_attrs("electricity"),
+    ),
+    AccountEntityDescription(
+        key="weighted_average_gas_price",
+        native_unit_of_measurement=f"{CURRENCY_EURO}/{UnitOfVolume.CUBIC_METERS}",
+        suggested_display_precision=3,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_weighted_price("gas"),
+        attr_fn=_weighted_attrs("gas"),
+    ),
+    AccountEntityDescription(
+        key="weighted_average_feed_in_price",
+        native_unit_of_measurement=f"{CURRENCY_EURO}/{UnitOfEnergy.KILO_WATT_HOUR}",
+        suggested_display_precision=3,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_weighted_price("feed_in"),
+        attr_fn=_weighted_attrs("feed_in"),
+    ),
+    AccountEntityDescription(
+        key="trees_planted",
+        native_unit_of_measurement="trees",
+        state_class=SensorStateClass.TOTAL,
+        value_fn=lambda data: (
+            sum(item.get("treesAmount") or 0 for item in data.tree_certificates)
+            if data.tree_certificates is not None else None
+        ),
+        attr_fn=lambda data: {"certificates": len(data.tree_certificates or [])},
+    ),
+    AccountEntityDescription(
+        key="referred_friends",
+        value_fn=lambda data: (_rewards(data) or {}).get("activeFriendsCount"),
+        attr_fn=_referred_friends_attrs,
+    ),
+)
+
+
+class FrankEnergieAccountSensor(CoordinatorEntity, SensorEntity):
+    """Representation of an account sensor, backed by AccountCoordinator."""
+
+    _attr_attribution = ATTRIBUTION
+    _attr_has_entity_name = True
+    coordinator: AccountCoordinator
+
+    def __init__(
+        self, coordinator: AccountCoordinator, description: AccountEntityDescription, entry: ConfigEntry
+    ) -> None:
+        """Initialize the account sensor."""
+        self.entity_description: AccountEntityDescription = description
+        self._attr_unique_id = f"{entry.unique_id}.{description.key}"
+        self._attr_translation_key = description.key
+        self._attr_device_info = device_info(entry)
+        super().__init__(coordinator)
+
+    @property
+    def native_value(self) -> StateType:
+        data = self.coordinator.data
+        return self.entity_description.value_fn(data) if data is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        data = self.coordinator.data
+        return self.entity_description.attr_fn(data) if data is not None else {}
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None

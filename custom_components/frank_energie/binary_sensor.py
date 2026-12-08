@@ -12,6 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
+from .account import AccountCoordinator
 from .const import (
     ATTRIBUTION,
     CONF_CHEAPEST_PERIOD_ONLY_WHEN_CHEAP,
@@ -36,6 +37,7 @@ async def async_setup_entry(
     """Set up Frank Energie binary sensor entries."""
     runtime_data = config_entry.runtime_data
     price_analysis_coordinator = runtime_data.price_analysis
+    account_coordinator = runtime_data.account
     groups = enabled_groups(config_entry)
 
     if key_enabled("tomorrow_prices_available", groups):
@@ -53,6 +55,15 @@ async def async_setup_entry(
             [
                 CheapPriceNowBinarySensor(price_analysis_coordinator, config_entry),
                 CheapestPeriodNowBinarySensor(price_analysis_coordinator, config_entry),
+            ],
+            False,
+        )
+
+    if account_coordinator is not None:
+        async_add_entities(
+            [
+                SmartFeedInBinarySensor(account_coordinator, config_entry),
+                AppNoticeBinarySensor(account_coordinator, config_entry),
             ],
             False,
         )
@@ -175,3 +186,77 @@ class CheapestPeriodNowBinarySensor(FrankEnergiePriceAnalysisBinarySensor):
             return False
         now = dt_util.utcnow()
         return cheapest_period.start <= now < cheapest_period.end
+
+
+class FrankEnergieAccountBinarySensor(CoordinatorEntity, BinarySensorEntity):
+    """Base class for the account binary sensors backed by AccountCoordinator."""
+
+    _attr_attribution = ATTRIBUTION
+    _attr_has_entity_name = True
+    coordinator: AccountCoordinator
+    _key: str
+
+    def __init__(self, coordinator: AccountCoordinator, entry: ConfigEntry) -> None:
+        """Initialize the account binary sensor."""
+        self._attr_unique_id = f"{entry.unique_id}.{self._key}"
+        self._attr_translation_key = self._key
+        self._attr_device_info = device_info(entry)
+        super().__init__(coordinator)
+
+    @property
+    def _record(self) -> Any:
+        """Return the part of the account data this sensor reads, or None when it is unavailable."""
+        raise NotImplementedError
+
+    @property
+    def available(self) -> bool:
+        data = self.coordinator.data
+        # Unavailable only when the part failed and there is no kept value; None otherwise means "off".
+        return super().available and data is not None and (self._key not in data.failed or self._record is not None)
+
+
+class SmartFeedInBinarySensor(FrankEnergieAccountBinarySensor):
+    """On when Smart feed-in ('Slim terugleveren') is activated for the account."""
+
+    _key = "smart_feed_in"
+
+    @property
+    def _record(self):
+        data = self.coordinator.data
+        return data.smart_feed_in if data is not None else None
+
+    @property
+    def is_on(self) -> bool | None:
+        return self._record.is_activated if self._record is not None else False
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        status = self._record
+        if status is None:
+            return {}
+        return {
+            "is_available_in_country": status.is_available_in_country,
+            "has_accepted_terms": status.has_accepted_terms,
+        }
+
+
+class AppNoticeBinarySensor(FrankEnergieAccountBinarySensor):
+    """On while Frank Energie shows an active notice in its app."""
+
+    _key = "app_notice"
+
+    @property
+    def _record(self):
+        data = self.coordinator.data
+        return data.app_notice if data is not None else None
+
+    @property
+    def is_on(self) -> bool | None:
+        return bool(self._record.get("active")) if self._record is not None else False
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        notice = self._record
+        if notice is None:
+            return {}
+        return {"title": notice.get("title"), "message": notice.get("message")}
