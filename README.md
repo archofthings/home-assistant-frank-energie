@@ -100,6 +100,7 @@ Choose **Configure** on the integration.
 - The hourly prices come from Frank Energie itself; the integration does not calculate them. They equal the average of the four quarters of that hour.
 - With *Per hour*, all price sensors, the `prices` attributes, the price analysis and the `get_prices` action use 24 hourly prices per day.
 - When logged in, the **Price resolution** sensor (group *Costs and invoices*) shows your contract's resolution.
+- **Resolution switch day** (version 1.8.5 or newer): on the day your contract changes from hourly to quarter-hour prices (or back), the hourly day's prices are split into quarter-hours at the same price, so tomorrow's and upcoming prices keep working. That day's `prices` attribute then lists quarter-hours; averages, lowest and highest are unchanged.
 
 #### Time zone
 
