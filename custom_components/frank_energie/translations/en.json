@@ -189,7 +189,8 @@
                 "daily_usage": "Daily usage and costs (yesterday)",
                 "monthly_usage": "Monthly usage and costs",
                 "energy_statistics": "Energy dashboard statistics (hourly usage and costs)",
-                "feed_in_price": "Feed-in price"
+                "feed_in_price": "Feed-in price",
+                "account": "Account (smart feed-in status, weighted prices, notices, rewards, trees)"
             }
         }
     },
@@ -363,6 +364,21 @@
                     "pt15m": "15 minutes",
                     "pt60m": "Hourly"
                 }
+            },
+            "weighted_average_electricity_price": {
+                "name": "Weighted average electricity price"
+            },
+            "weighted_average_gas_price": {
+                "name": "Weighted average gas price"
+            },
+            "weighted_average_feed_in_price": {
+                "name": "Weighted average feed-in price"
+            },
+            "trees_planted": {
+                "name": "Trees planted"
+            },
+            "referred_friends": {
+                "name": "Referred friends"
             }
         },
         "binary_sensor": {
@@ -374,6 +390,12 @@
             },
             "cheapest_period_now": {
                 "name": "Cheapest electricity period now"
+            },
+            "smart_feed_in": {
+                "name": "Smart feed-in active"
+            },
+            "app_notice": {
+                "name": "App notice"
             }
         }
     },

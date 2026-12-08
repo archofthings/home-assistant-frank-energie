@@ -19,9 +19,11 @@ from python_frank_energie import FrankEnergie
 from python_frank_energie.exceptions import AuthException, AuthRequiredException, FrankEnergieException
 from python_frank_energie.models import DeliverySite
 
+from .account import AccountCoordinator
 from .const import (
     DATA_MONTH_SUMMARY,
     DOMAIN,
+    SENSOR_GROUP_ACCOUNT,
     SENSOR_GROUP_COSTS,
     SENSOR_GROUP_DAILY_USAGE,
     SENSOR_GROUP_ENERGY_STATISTICS,
@@ -51,6 +53,7 @@ class FrankEnergieRuntimeData:
     price_analysis: PriceAnalysisCoordinator | None
     usage: UsageCoordinator | None
     contract: ContractCoordinator | None = None
+    account: AccountCoordinator | None = None
 
 
 type FrankEnergieConfigEntry = ConfigEntry[FrankEnergieRuntimeData]
@@ -200,6 +203,24 @@ def _async_setup_statistics_import(
     return _start_import
 
 
+def _async_create_account_coordinator(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    frank_coordinator: FrankEnergieCoordinator,
+    groups: set[str],
+    refreshes: list,
+) -> AccountCoordinator | None:
+    """Create the account coordinator (authenticated entry with the account group enabled) and queue its refresh.
+
+    Same rationale as the other optional coordinators: a failure must not prevent the integration from loading.
+    """
+    if not frank_coordinator.api.is_authenticated or SENSOR_GROUP_ACCOUNT not in groups:
+        return None
+    coordinator = AccountCoordinator(hass, entry, frank_coordinator)
+    refreshes.append(coordinator.async_refresh())
+    return coordinator
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the Frank Energie component from a config entry."""
 
@@ -269,6 +290,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         contract_coordinator = ContractCoordinator(hass, entry, frank_coordinator)
         refreshes.append(contract_coordinator.async_refresh())
 
+    account_coordinator = _async_create_account_coordinator(hass, entry, frank_coordinator, groups, refreshes)
+
     # The initial refreshes are independent, so run them concurrently (async_refresh() does not raise).
     await asyncio.gather(*refreshes)
     if price_analysis_coordinator:
@@ -288,6 +311,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         price_analysis=price_analysis_coordinator,
         usage=usage_coordinator,
         contract=contract_coordinator,
+        account=account_coordinator,
     )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
