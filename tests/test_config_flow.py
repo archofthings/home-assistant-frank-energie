@@ -1421,6 +1421,7 @@ async def test_options_flow_submit_keeps_costs_for_a_public_entry(
 
     assert result2["type"] == "create_entry"
     assert const.SENSOR_GROUP_COSTS in entry.options[const.CONF_SENSOR_GROUPS]
+    await hass.async_block_till_done()  # let the options-triggered reload finish
 
 
 async def test_options_flow_solar_forecast_entry_lists_entries_with_a_solar_forecast_platform(

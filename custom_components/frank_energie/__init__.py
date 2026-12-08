@@ -1,6 +1,7 @@
 """The Frank Energie component."""
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -242,12 +243,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # doesn't need to be checked either. It is only created at all when the
     # price_analysis sensor group is enabled: no timer, no solar fetch, and
     # no entities otherwise.
+    refreshes = []
     price_analysis_coordinator = None
     if SENSOR_GROUP_PRICE_ANALYSIS in groups:
         price_analysis_coordinator = PriceAnalysisCoordinator(hass, entry, frank_coordinator)
-        await price_analysis_coordinator.async_refresh()
-        for unsub in price_analysis_coordinator.async_setup_listeners():
-            entry.async_on_unload(unsub)
+        refreshes.append(price_analysis_coordinator.async_refresh())
 
     # Same rationale as the price analysis coordinator above: a failure here
     # should not prevent the rest of the integration from loading. Only
@@ -258,7 +258,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         SENSOR_GROUP_DAILY_USAGE in groups or SENSOR_GROUP_MONTHLY_USAGE in groups
     ):
         usage_coordinator = UsageCoordinator(hass, entry, frank_coordinator, groups)
-        await usage_coordinator.async_refresh()
+        refreshes.append(usage_coordinator.async_refresh())
 
     # Same rationale as the price analysis/usage coordinators above: a
     # failure here should not prevent the rest of the integration from
@@ -267,7 +267,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     contract_coordinator = None
     if frank_coordinator.api.is_authenticated and SENSOR_GROUP_COSTS in groups:
         contract_coordinator = ContractCoordinator(hass, entry, frank_coordinator)
-        await contract_coordinator.async_refresh()
+        refreshes.append(contract_coordinator.async_refresh())
+
+    # The initial refreshes are independent, so run them concurrently (async_refresh() does not raise).
+    await asyncio.gather(*refreshes)
+    if price_analysis_coordinator:
+        for unsub in price_analysis_coordinator.async_setup_listeners():
+            entry.async_on_unload(unsub)
 
     # Imports hourly usage and costs as Energy dashboard statistics. The first
     # import runs in the background so setup isn't delayed; API errors are logged, not raised.

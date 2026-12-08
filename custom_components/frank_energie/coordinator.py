@@ -1,6 +1,7 @@
 """Coordinator implementation for Frank Energie integration."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from copy import copy
 from dataclasses import replace
@@ -130,18 +131,22 @@ class FrankEnergieCoordinator(DataUpdateCoordinator):
 
     async def _fetch_all(self, today: date) -> FrankEnergieData:
         """Fetch today's and tomorrow's prices, month summary and invoices, and merge them."""
-        prices_today = await self._fetch_prices_with_fallback(today)
+        if self.api.is_authenticated:
+            # Resolve (and cache) the user country once, so the concurrent price fetches don't both query it.
+            await self._get_user_country()
 
-        try:
-            prices_tomorrow = await self._fetch_prices_with_fallback(today + timedelta(days=1))
-        except NoMarketPricesAvailableException as ex:
-            LOGGER.debug("No market prices available for tomorrow yet: %s", ex)
-            prices_tomorrow = None
-
-        data_month_summary = await self._fetch_optional(
-            DATA_MONTH_SUMMARY, lambda: self.api.month_summary(self.site_reference)
+        results = await asyncio.gather(
+            self._fetch_prices_with_fallback(today),
+            self._fetch_tomorrow_prices(today),
+            self._fetch_optional(DATA_MONTH_SUMMARY, lambda: self.api.month_summary(self.site_reference)),
+            self._fetch_optional(DATA_INVOICES, lambda: self.api.invoices(self.site_reference)),
+            return_exceptions=True,
         )
-        data_invoices = await self._fetch_optional(DATA_INVOICES, lambda: self.api.invoices(self.site_reference))
+        errors = [r for r in results if isinstance(r, BaseException)]
+        if errors:
+            # Prefer an auth error so token renewal still kicks in; otherwise the first error in call order.
+            raise next((e for e in errors if isinstance(e, (AuthException, AuthRequiredException))), errors[0])
+        prices_today, prices_tomorrow, data_month_summary, data_invoices = results
 
         tomorrow_electricity = prices_tomorrow.electricity if prices_tomorrow else None
         tomorrow_gas = prices_tomorrow.gas if prices_tomorrow else None
@@ -152,6 +157,14 @@ class FrankEnergieCoordinator(DataUpdateCoordinator):
             DATA_MONTH_SUMMARY: data_month_summary,
             DATA_INVOICES: data_invoices,
         }
+
+    async def _fetch_tomorrow_prices(self, today: date) -> MarketPrices | None:
+        """Fetch tomorrow's prices; None while they are not published yet."""
+        try:
+            return await self._fetch_prices_with_fallback(today + timedelta(days=1))
+        except NoMarketPricesAvailableException as ex:
+            LOGGER.debug("No market prices available for tomorrow yet: %s", ex)
+            return None
 
     async def _fetch_optional(self, key: str, fetch: Callable[[], Awaitable[Any]]) -> Any:
         """Fetch optional account data; on a non-auth failure keep the previous value (or None).
