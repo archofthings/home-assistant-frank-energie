@@ -118,7 +118,7 @@ Prices are fetched every hour, and every 15 minutes from 12:00 until tomorrow's 
 - The current all-in, market and including-tax sensors have the [`prices` attribute](#price-list-and-get_prices-action).
 - *Tomorrow's prices available* (binary sensor) turns on when tomorrow's electricity prices arrive, and off again after midnight.
 
-**Account** 🔑 (group *Account*, version 1.9.0 or newer). Fetched every 6 hours. An entity is unavailable when Frank Energie returns nothing for it (for example no gas category). Needs the account to have data for the part; a part that fails to load keeps its previous value.
+**Account** 🔑 (group *Account*, version 1.9.0 or newer). Fetched every 6 hours. An entity is unavailable when Frank Energie returns nothing for it (for example no gas category). A part that fails to load keeps its previous value.
 
 | Entity | State | Attributes |
 |---|---|---|

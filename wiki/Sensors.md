@@ -298,7 +298,7 @@ With the *Account* group ticked, the sensor uses your detected Smart feed-in sta
 
 ## Account
 
-Group **Account** 🔑 (version 1.9.0 or newer). Fetched every 6 hours. An entity is unavailable when Frank Energie returns nothing for it (for example no gas category). Needs the account to have data for the part; a part that fails to load keeps its previous value. Entity IDs start with `sensor.frank_energie_prices_` or `binary_sensor.frank_energie_prices_`.
+Group **Account** 🔑 (version 1.9.0 or newer). Fetched every 6 hours. An entity is unavailable when Frank Energie returns nothing for it (for example no gas category). A part that fails to load keeps its previous value. Entity IDs start with `sensor.frank_energie_prices_` or `binary_sensor.frank_energie_prices_`.
 
 | Entity | State | Attributes |
 |---|---|---|
