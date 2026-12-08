@@ -87,6 +87,16 @@ async def test_failing_part_keeps_previous_value(coordinator, mock_api, failure)
 
     assert data.app_notice == NOTICE
     assert data.tree_certificates == [{"treesAmount": 9}]
+    assert data.failed == {"app_notice"}
+
+
+async def test_failed_weighted_prices_keep_their_month(coordinator, mock_api, freezer):
+    install_account_data(mock_api)
+    coordinator.data = await coordinator._async_update_data()
+    freezer.move_to("2026-02-01 12:00:00+00:00")
+    mock_api.weighted_average_prices.side_effect = FrankEnergieException("boom")
+
+    assert (await coordinator._async_update_data()).month == "2026-01"
 
 
 async def test_all_parts_failing_raises_update_failed(coordinator, mock_api):
@@ -133,7 +143,7 @@ def get_state(hass, entry, platform, key):
         ("sensor", "trees_planted", "5", {"certificates": 2, "unit_of_measurement": "trees"}),
         ("sensor", "referred_friends", "3", {"upcoming_rewards": 1, "accepted_rewards": 2}),
         ("binary_sensor", "smart_feed_in", "on", {"is_available_in_country": True, "has_accepted_terms": True}),
-        ("binary_sensor", "app_notice", "on", {"title": "Storing", "message": "Hallo", "device_class": "problem"}),
+        ("binary_sensor", "app_notice", "on", {"title": "Storing", "message": "Hallo"}),
         ("sensor", "weighted_average_gas_price", "unavailable", {}),  # category is None
     ],
 )
@@ -147,16 +157,26 @@ async def test_account_entities(hass, enable_custom_integrations, mock_frank_ene
     assert {k: result.attributes.get(k) for k in attributes} == attributes
 
 
-async def test_missing_parts_make_entities_unavailable(hass, enable_custom_integrations, mock_frank_energie_class):
+@pytest.mark.parametrize(
+    ("failure", "expected"), [(None, "off"), (FrankEnergieException("boom"), "unavailable")],
+    ids=["empty_is_off", "failed_without_value_is_unavailable"],
+)
+async def test_empty_binary_parts_are_off_and_failed_ones_unavailable(
+    hass, enable_custom_integrations, mock_frank_energie_class, failure, expected
+):
     install_account_data(
         mock_frank_energie_class, notice=None, rewards={"me": None, "userRewardsData": None}, trees=None
     )
     mock_frank_energie_class.user_smart_feed_in.return_value = None
+    if failure is not None:
+        mock_frank_energie_class.app_notice.side_effect = failure
+        mock_frank_energie_class.user_smart_feed_in.side_effect = failure
     entry = await setup_entry(hass, mock_frank_energie_class)
 
-    for platform, key in (("binary_sensor", "app_notice"), ("sensor", "referred_friends"), ("sensor", "trees_planted"),
-                          ("binary_sensor", "smart_feed_in")):
-        assert get_state(hass, entry, platform, key).state == "unavailable"
+    for key in ("app_notice", "smart_feed_in"):
+        assert get_state(hass, entry, "binary_sensor", key).state == expected
+    for key in ("referred_friends", "trees_planted"):
+        assert get_state(hass, entry, "sensor", key).state == "unavailable"
 
 
 @pytest.mark.parametrize(

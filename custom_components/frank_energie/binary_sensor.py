@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
+from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import event
@@ -210,7 +210,9 @@ class FrankEnergieAccountBinarySensor(CoordinatorEntity, BinarySensorEntity):
 
     @property
     def available(self) -> bool:
-        return super().available and self._record is not None
+        data = self.coordinator.data
+        # Unavailable only when the part failed and there is no kept value; None otherwise means "off".
+        return super().available and data is not None and (self._key not in data.failed or self._record is not None)
 
 
 class SmartFeedInBinarySensor(FrankEnergieAccountBinarySensor):
@@ -225,7 +227,7 @@ class SmartFeedInBinarySensor(FrankEnergieAccountBinarySensor):
 
     @property
     def is_on(self) -> bool | None:
-        return self._record.is_activated if self._record is not None else None
+        return self._record.is_activated if self._record is not None else False
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -242,7 +244,6 @@ class AppNoticeBinarySensor(FrankEnergieAccountBinarySensor):
     """On while Frank Energie shows an active notice in its app."""
 
     _key = "app_notice"
-    _attr_device_class = BinarySensorDeviceClass.PROBLEM
 
     @property
     def _record(self):
@@ -251,7 +252,7 @@ class AppNoticeBinarySensor(FrankEnergieAccountBinarySensor):
 
     @property
     def is_on(self) -> bool | None:
-        return bool(self._record.get("active")) if self._record is not None else None
+        return bool(self._record.get("active")) if self._record is not None else False
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

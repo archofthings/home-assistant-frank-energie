@@ -32,7 +32,8 @@ class AccountData:
     app_notice: dict[str, Any] | None
     rewards: dict[str, dict[str, Any] | None] | None
     tree_certificates: list[dict[str, Any]] | None
-    month: str  # the "YYYY-MM" the weighted prices were requested for
+    month: str  # the "YYYY-MM" of the weighted prices
+    failed: frozenset[str] = frozenset()  # parts whose fetch raised this cycle (value kept or None)
 
 
 class AccountCoordinator(DataUpdateCoordinator[AccountData]):
@@ -73,16 +74,19 @@ class AccountCoordinator(DataUpdateCoordinator[AccountData]):
                 self.price_coordinator._async_persist_tokens()
 
         values: dict[str, Any] = {}
-        failures = 0
+        failed: set[str] = set()
         for name, result in zip(_PARTS, results):
             if isinstance(result, BaseException):
                 if not isinstance(result, _PART_ERRORS):
                     raise result
                 LOGGER.warning("Could not update account data '%s', using previous data: %s", name, result)
-                failures += 1
+                failed.add(name)
                 values[name] = getattr(self.data, name) if self.data is not None else None
             else:
                 values[name] = result
-        if failures == len(_PARTS):
+        if len(failed) == len(_PARTS):
             raise UpdateFailed("Could not fetch account data")
-        return AccountData(**values, month=month)
+        # A kept weighted price keeps its own month label.
+        if "weighted_prices" in failed and self.data is not None:
+            month = self.data.month
+        return AccountData(**values, month=month, failed=frozenset(failed))
