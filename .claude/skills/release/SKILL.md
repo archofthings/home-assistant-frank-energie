@@ -75,4 +75,4 @@ the live wiki directly. Charts added to `wiki/Chart-gallery.md` are tested on a 
 ## Style
 - English, clear and specific; no marketing language.
 - Tables for entities and options; short bullets elsewhere.
-- PR descriptions end with the line: `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+- No Claude or Claude Code attribution anywhere: not in PR descriptions, release notes or commit messages.
