@@ -83,6 +83,7 @@ Choose **Configure** on the integration.
 | **Monthly usage and costs** 🔑 | This month's usage and costs, with expected values | Off |
 | **Energy dashboard statistics** 🔑 | Hourly usage and costs as long-term statistics, see [Energy dashboard statistics](#energy-dashboard-statistics) | Off |
 | **Feed-in price** | *Current electricity feed-in price*, see [Feed-in price](#feed-in-price) (no login needed; version 1.8.4 or newer) | Off |
+| **Account** 🔑 | Weighted average prices, Smart feed-in status, app notice, trees planted, referred friends (version 1.9.0 or newer) | Off |
 
 🔑 = only when logged in. Installations set up before groups existed keep all their sensors. Unticking a group removes its entities; ticking it again brings them back with the same entity IDs and history.
 
@@ -117,6 +118,18 @@ Prices are fetched every hour, and every 15 minutes from 12:00 until tomorrow's 
 - The current all-in, market and including-tax sensors have the [`prices` attribute](#price-list-and-get_prices-action).
 - *Tomorrow's prices available* (binary sensor) turns on when tomorrow's electricity prices arrive, and off again after midnight.
 
+**Account** 🔑 (group *Account*, version 1.9.0 or newer). Fetched every 6 hours. An entity is unavailable when Frank Energie returns nothing for it (for example no gas category). Needs the account to have data for the part; a part that fails to load keeps its previous value.
+
+| Entity | State | Attributes |
+|---|---|---|
+| *Weighted average electricity price* (€/kWh) | Average market price of this month | `average_market_price_plus`, `month` |
+| *Weighted average gas price* (€/m³) | Same, for gas | same |
+| *Weighted average feed-in price* (€/kWh) | Same, for feed-in | same |
+| *Smart feed-in active* (binary sensor) | On when Smart feed-in is activated | `is_available_in_country`, `has_accepted_terms` |
+| *App notice* (binary sensor, problem) | On while Frank Energie shows a notice in its app | `title`, `message` |
+| *Trees planted* | Number of trees on your tree certificates | `certificates` (count) |
+| *Referred friends* | Friends you referred that are active | `upcoming_rewards`, `accepted_rewards` (counts) |
+
 **Costs and invoices** 🔑: actual and expected monthly costs; the previous, current and upcoming invoice; the total of this year and last year (with an `invoices` attribute per period); and the price resolution of your contract.
 
 **Usage and costs** 🔑 (fetched every 3 hours, or every hour while yesterday's gas or electricity is not complete yet; version 1.8.4 or newer):
@@ -147,6 +160,8 @@ Two settings on their own page that follows page 1 (and the price analysis page)
 
 - **Feed-in markup (€/kWh):** the *Inkoopvergoeding teruglevering* on your contract letter, including VAT. Usually negative; default -0.01271.
 - **Smart feed-in:** tick this if you have Frank Energie's Smart feed-in (*Slim terugleveren*). Off by default.
+
+With the *Account* group ticked, the sensor uses your detected Smart feed-in status instead of the **Smart feed-in** setting, and updates when the status changes. Without the group, or when Frank Energie returns no status, the setting is used. The attribute `smart_feed_in_source` shows `account` or `option` (version 1.9.0 or newer).
 
 How the price is calculated, and its limits:
 

@@ -12,6 +12,7 @@ Every entity of the integration, per [sensor group](Configuration#sensor-groups)
 - [Monthly usage and costs](#monthly-usage-and-costs) 🔑
 - [Energy dashboard statistics](#energy-dashboard-statistics) 🔑
 - [Feed-in price](#feed-in-price)
+- [Account](#account) 🔑
 
 🔑 = only when logged in.
 
@@ -281,6 +282,8 @@ On the *Feed-in price settings* page of **Configure** (shown when the group is t
 | **Feed-in markup (€/kWh)** | The *Inkoopvergoeding teruglevering* on your contract letter, including VAT. Usually negative. | -0.01271 |
 | **Smart feed-in** | Adds Frank Energie's 15% Smart feed-in bonus to positive prices | Off |
 
+With the *Account* group ticked, the sensor uses your detected Smart feed-in status instead of the **Smart feed-in** setting, and updates when the status changes. Without the group, or when Frank Energie returns no status, the setting is used. The attribute `smart_feed_in_source` shows `account` or `option` (version 1.9.0 or newer).
+
 ### How the price is calculated
 
 - Feed-in price = market price including VAT (+15% when *Smart feed-in* is on and the price is positive) + feed-in markup.
@@ -292,3 +295,17 @@ On the *Feed-in price settings* page of **Configure** (shown when the group is t
 - The netted energy tax (*salderen*, until 1 January 2027) is not included, so the sensor matches the feed-in revenue Frank Energie reports per hour.
 - The Smart feed-in bonus follows Frank Energie's announced 15%. How it is applied has not been checked against real invoices.
 - From 1 January 2027 Frank Energie's feed-in tariff changes, so the calculation may need an update.
+
+## Account
+
+Group **Account** 🔑 (version 1.9.0 or newer). Fetched every 6 hours. An entity is unavailable when Frank Energie returns nothing for it (for example no gas category). Needs the account to have data for the part; a part that fails to load keeps its previous value. Entity IDs start with `sensor.frank_energie_prices_` or `binary_sensor.frank_energie_prices_`.
+
+| Entity | State | Attributes |
+|---|---|---|
+| *Weighted average electricity price* (€/kWh) | Average market price of this month | `average_market_price_plus`, `month` |
+| *Weighted average gas price* (€/m³) | Same, for gas | same |
+| *Weighted average feed-in price* (€/kWh) | Same, for feed-in | same |
+| *Smart feed-in active* (binary sensor) | On when Smart feed-in is activated | `is_available_in_country`, `has_accepted_terms` |
+| *App notice* (binary sensor, problem) | On while Frank Energie shows a notice in its app | `title`, `message` |
+| *Trees planted* | Number of trees on your tree certificates | `certificates` (count) |
+| *Referred friends* | Friends you referred that are active | `upcoming_rewards`, `accepted_rewards` (counts) |
