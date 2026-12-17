@@ -232,6 +232,8 @@ Entity IDs in this README are those of a new installation. Installations upgrade
 
 ![Tomorrow's prices coloured by level, with the solar forecast](https://raw.githubusercontent.com/archofthings/home-assistant-frank-energie/main/images/prices_tomorrow.png)
 
+The cards need version 3.1 or newer of the ApexCharts Card. Copied a card before and it looks wrong since version 3? Copy it again from here or from the chart gallery.
+
 Tips:
 - Use **one** column series with a `colorMap`; separate series per level make the bars very narrow.
 - Don't return `null` values or use an `area` series; the card then stays on "Loading".
@@ -246,6 +248,7 @@ type: custom:apexcharts-card
 header:
   show: true
   title: Today's Energy Prices
+  show_states: false
 graph_span: 24h
 span:
   start: day
@@ -271,6 +274,8 @@ series:
     type: column
     yaxis_id: price
     float_precision: 3
+    show:
+      legend_value: false
     data_generator: >
       if (!entity.attributes.slots || entity.attributes.slots.length === 0) {
         return [{ x: Date.now(), y: 0 }];
@@ -290,6 +295,8 @@ series:
     yaxis_id: price
     float_precision: 3
     stroke_width: 3
+    show:
+      legend_value: false
     data_generator: >
       const prices = entity.attributes.prices;
 
@@ -307,6 +314,8 @@ series:
     yaxis_id: solar
     color: '#2196F3'
     stroke_width: 3
+    show:
+      legend_value: false
     data_generator: >
       if (!entity.attributes.slots || entity.attributes.slots.length === 0) {
         return [{ x: Date.now(), y: 0 }];
@@ -317,24 +326,22 @@ series:
         return { x: centeredX, y: p.solar_kwh };
       });
 apex_config:
-  chart:
-    height: 220
+  legend:
+    show: true
   xaxis:
     labels:
       datetimeUTC: false
   plotOptions:
     bar:
       columnWidth: 80%
-  tooltip:
-    x:
-      formatter: |
-        EVAL:function(val) {
-          const realStart = new Date(val - 30 * 60 * 1000);
-          return realStart.toLocaleString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-        }
+modern_tooltip:
+  time_format: |
+    [[[
+      const realStart = new Date(time.getTime() - 30 * 60 * 1000);
+      return realStart.toLocaleString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    ]]]
 grid_options:
-  columns: 24
-  rows: auto
+  columns: full
 ```
 
 </details>
@@ -347,6 +354,7 @@ type: custom:apexcharts-card
 header:
   show: true
   title: Tomorrow's Energy Prices
+  show_states: false
 graph_span: 24h
 span:
   start: day
@@ -369,6 +377,8 @@ series:
     type: column
     yaxis_id: price
     float_precision: 3
+    show:
+      legend_value: false
     data_generator: >
       if (!entity.attributes.slots || entity.attributes.slots.length === 0) {
         return [{ x: Date.now(), y: 0 }];
@@ -387,6 +397,8 @@ series:
     yaxis_id: solar
     color: '#2196F3'
     stroke_width: 3
+    show:
+      legend_value: false
     data_generator: >
       if (!entity.attributes.slots || entity.attributes.slots.length === 0) {
         return [{ x: Date.now(), y: 0 }];
@@ -397,24 +409,22 @@ series:
         return { x: centeredX, y: p.solar_kwh };
       });
 apex_config:
-  chart:
-    height: 220
+  legend:
+    show: true
   xaxis:
     labels:
       datetimeUTC: false
   plotOptions:
     bar:
       columnWidth: 80%
-  tooltip:
-    x:
-      formatter: |
-        EVAL:function(val) {
-          const realStart = new Date(val - 30 * 60 * 1000);
-          return realStart.toLocaleString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-        }
+modern_tooltip:
+  time_format: |
+    [[[
+      const realStart = new Date(time.getTime() - 30 * 60 * 1000);
+      return realStart.toLocaleString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    ]]]
 grid_options:
-  columns: 24
-  rows: auto
+  columns: full
 ```
 
 </details>

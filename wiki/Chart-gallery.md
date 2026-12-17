@@ -35,20 +35,22 @@ Ready-to-use dashboard cards. Add a card with **Edit dashboard → Add card → 
 
 | Cards marked | Need |
 |---|---|
-| **ApexCharts** | The [ApexCharts Card](https://github.com/RomRider/apexcharts-card) from HACS |
+| **ApexCharts** | The [ApexCharts Card](https://github.com/RomRider/apexcharts-card) from HACS, version 3.1 or newer |
 | **Mushroom** | The [Mushroom cards](https://github.com/piitaya/lovelace-mushroom) from HACS, version 5 or newer |
 | **Built-in** | Nothing extra |
 
-Each card says which [sensor group](Configuration#sensor-groups) it needs. Replace the entity IDs with yours if they differ, see [About entity IDs](Home#about-entity-ids-on-this-wiki).
+The screenshots of the ApexCharts cards show sample data. Each card says which [sensor group](Configuration#sensor-groups) it needs. Replace the entity IDs with yours if they differ, see [About entity IDs](Home#about-entity-ids-on-this-wiki).
 
 ### Tips for the ApexCharts cards
 
+- **Cards you copied earlier:** version 3 of the ApexCharts Card changed the layout, header and tooltip, so older copies can look wrong. Copy the card again from this page and put your own changes back. The [migration guide](https://romrider.github.io/apexcharts-card/stable/v3/migration/) lists all changes.
+- **Height:** in a *sections* view a card is 6 rows high and the chart fills it. Add `rows: 8` (for example) under `grid_options` for a higher chart; don't set `height` under `apex_config` → `chart`.
 - **Hourly or quarter-hour prices:** the cards use `30 * 60 * 1000` (half an hour) to centre the columns on **hourly** prices. With **quarter-hour** prices change it to `7.5 * 60 * 1000`, in the `data_generator` lines and in the tooltip.
 - **Scale:** set `max` of the price axis to a little above your highest price, and `max` of the solar axis to your peak production in kWh per hour.
 - Use **one** column series with colours per column; a separate series per colour makes the columns very narrow.
 - Don't return `null` values and don't use an `area` series; the card then stays on "Loading".
 - When you change a card: a series returns either `[time, value]` pairs, or `{ x, y, fillColor }` objects for coloured columns. Use the objects only on an axis with a fixed `min` and `max`; on an automatic axis the card stays on "Loading".
-- With `show_states: true`, a series that returns `{ x, y, fillColor }` objects shows "N/A" in the header. Add `show:` → `in_header: raw` to that series; the header then shows the state of the entity, here the current price.
+- **Value in the header:** the card shows the **last** value of a series there, for example the price of 23:00. With `show:` → `in_header: raw` it shows the state of the entity, here the current price. Set `show_states: false` under `header` to hide the values.
 - If a card shows nothing at all, check that the pasted `data_generator` code is complete. One cut-off line stops the whole card.
 - **Stacked columns:** leave out the card's own `yaxis:` list and set the axis under `apex_config`; with a `yaxis:` list the columns stand next to each other. Give every series one value per day or month (0 where there is no data), otherwise the columns become very thin.
 - A card with `update_interval` only reloads on that timer and ignores changes of its entity. Leave it out when a helper should switch the chart.
@@ -99,9 +101,10 @@ series:
 
       const expensive = 0.40;
 
-      const prices = entity.attributes.prices;
+      const prices = (entity.attributes.prices || []).filter((p) => new
+      Date(p.from) < end);
 
-      if (!prices || prices.length === 0) {
+      if (prices.length === 0) {
         return [{ x: Date.now(), y: 0 }];
       }
 
@@ -111,21 +114,20 @@ series:
         return { x: x, y: p.price, fillColor: color };
       });
 apex_config:
-  chart:
-    height: 220
   xaxis:
     labels:
       datetimeUTC: false
   plotOptions:
     bar:
       columnWidth: 80%
-  tooltip:
-    x:
-      formatter: |
-        EVAL:function(val) {
-          const realStart = new Date(val - 30 * 60 * 1000);
-          return realStart.toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-        }
+modern_tooltip:
+  time_format: |
+    [[[
+      const realStart = new Date(time.getTime() - 30 * 60 * 1000);
+      return realStart.toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    ]]]
+grid_options:
+  columns: full
 ```
 
 </details>
@@ -162,6 +164,8 @@ series:
     yaxis_id: price
     float_precision: 3
     unit: €/kWh
+    show:
+      in_header: raw
     data_generator: >
       const cheap = 0.25;
 
@@ -179,21 +183,20 @@ series:
         return { x: x, y: p.price, fillColor: color };
       });
 apex_config:
-  chart:
-    height: 220
   xaxis:
     labels:
       datetimeUTC: false
   plotOptions:
     bar:
       columnWidth: 80%
-  tooltip:
-    x:
-      formatter: |
-        EVAL:function(val) {
-          const realStart = new Date(val - 30 * 60 * 1000);
-          return realStart.toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-        }
+modern_tooltip:
+  time_format: |
+    [[[
+      const realStart = new Date(time.getTime() - 30 * 60 * 1000);
+      return realStart.toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    ]]]
+grid_options:
+  columns: full
 ```
 
 </details>
@@ -227,13 +230,15 @@ series:
     yaxis_id: price
     float_precision: 3
     unit: €/kWh
+    show:
+      in_header: raw
     data_generator: >
       const cheap = 0.25;
 
       const expensive = 0.40;
 
       const prices = (entity.attributes.prices || []).filter((p) => new
-      Date(p.till).getTime() > Date.now());
+      Date(p.till).getTime() > Date.now() && new Date(p.from) < end);
 
       if (prices.length === 0) {
         return [{ x: Date.now(), y: 0 }];
@@ -245,21 +250,20 @@ series:
         return { x: x, y: p.price, fillColor: color };
       });
 apex_config:
-  chart:
-    height: 180
   xaxis:
     labels:
       datetimeUTC: false
   plotOptions:
     bar:
       columnWidth: 80%
-  tooltip:
-    x:
-      formatter: |
-        EVAL:function(val) {
-          const realStart = new Date(val - 30 * 60 * 1000);
-          return realStart.toLocaleString('nl-NL', { hour: '2-digit', minute: '2-digit' });
-        }
+modern_tooltip:
+  time_format: |
+    [[[
+      const realStart = new Date(time.getTime() - 30 * 60 * 1000);
+      return realStart.toLocaleString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+    ]]]
+grid_options:
+  columns: full
 ```
 
 </details>
@@ -297,22 +301,24 @@ series:
     float_precision: 3
     unit: €/m³
     stroke_width: 3
+    show:
+      in_header: raw
     data_generator: >
       const prices = entity.attributes.prices;
 
       if (!prices || prices.length === 0) {
-        return [[Date.now(), 0]];
+        return [];
       }
 
       return prices.map((p) => {
         return [new Date(p.from).getTime(), p.price];
       });
 apex_config:
-  chart:
-    height: 180
   xaxis:
     labels:
       datetimeUTC: false
+grid_options:
+  columns: full
 ```
 
 </details>
@@ -428,6 +434,7 @@ type: custom:apexcharts-card
 header:
   show: true
   title: Today's Energy Prices
+  show_states: false
 graph_span: 24h
 span:
   start: day
@@ -453,6 +460,8 @@ series:
     type: column
     yaxis_id: price
     float_precision: 3
+    show:
+      legend_value: false
     data_generator: >
       if (!entity.attributes.slots || entity.attributes.slots.length === 0) {
         return [{ x: Date.now(), y: 0 }];
@@ -472,6 +481,8 @@ series:
     yaxis_id: price
     float_precision: 3
     stroke_width: 3
+    show:
+      legend_value: false
     data_generator: >
       const prices = entity.attributes.prices;
 
@@ -489,6 +500,8 @@ series:
     yaxis_id: solar
     color: '#2196F3'
     stroke_width: 3
+    show:
+      legend_value: false
     data_generator: >
       if (!entity.attributes.slots || entity.attributes.slots.length === 0) {
         return [{ x: Date.now(), y: 0 }];
@@ -499,24 +512,22 @@ series:
         return { x: centeredX, y: p.solar_kwh };
       });
 apex_config:
-  chart:
-    height: 220
+  legend:
+    show: true
   xaxis:
     labels:
       datetimeUTC: false
   plotOptions:
     bar:
       columnWidth: 80%
-  tooltip:
-    x:
-      formatter: |
-        EVAL:function(val) {
-          const realStart = new Date(val - 30 * 60 * 1000);
-          return realStart.toLocaleString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-        }
+modern_tooltip:
+  time_format: |
+    [[[
+      const realStart = new Date(time.getTime() - 30 * 60 * 1000);
+      return realStart.toLocaleString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    ]]]
 grid_options:
-  columns: 24
-  rows: auto
+  columns: full
 ```
 
 </details>
@@ -535,6 +546,7 @@ type: custom:apexcharts-card
 header:
   show: true
   title: Tomorrow's Energy Prices
+  show_states: false
 graph_span: 24h
 span:
   start: day
@@ -557,6 +569,8 @@ series:
     type: column
     yaxis_id: price
     float_precision: 3
+    show:
+      legend_value: false
     data_generator: >
       if (!entity.attributes.slots || entity.attributes.slots.length === 0) {
         return [{ x: Date.now(), y: 0 }];
@@ -575,6 +589,8 @@ series:
     yaxis_id: solar
     color: '#2196F3'
     stroke_width: 3
+    show:
+      legend_value: false
     data_generator: >
       if (!entity.attributes.slots || entity.attributes.slots.length === 0) {
         return [{ x: Date.now(), y: 0 }];
@@ -585,24 +601,22 @@ series:
         return { x: centeredX, y: p.solar_kwh };
       });
 apex_config:
-  chart:
-    height: 220
+  legend:
+    show: true
   xaxis:
     labels:
       datetimeUTC: false
   plotOptions:
     bar:
       columnWidth: 80%
-  tooltip:
-    x:
-      formatter: |
-        EVAL:function(val) {
-          const realStart = new Date(val - 30 * 60 * 1000);
-          return realStart.toLocaleString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-        }
+modern_tooltip:
+  time_format: |
+    [[[
+      const realStart = new Date(time.getTime() - 30 * 60 * 1000);
+      return realStart.toLocaleString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    ]]]
 grid_options:
-  columns: 24
-  rows: auto
+  columns: full
 ```
 
 </details>
@@ -621,6 +635,7 @@ type: custom:apexcharts-card
 header:
   show: true
   title: Energy prices today and tomorrow
+  show_states: false
 graph_span: 48h
 span:
   start: day
@@ -660,21 +675,20 @@ series:
         return { x: centeredX, y: p.price, fillColor: colorMap[p.level] };
       });
 apex_config:
-  chart:
-    height: 220
   xaxis:
     labels:
       datetimeUTC: false
   plotOptions:
     bar:
       columnWidth: 80%
-  tooltip:
-    x:
-      formatter: |
-        EVAL:function(val) {
-          const realStart = new Date(val - 30 * 60 * 1000);
-          return realStart.toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-        }
+modern_tooltip:
+  time_format: |
+    [[[
+      const realStart = new Date(time.getTime() - 30 * 60 * 1000);
+      return realStart.toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    ]]]
+grid_options:
+  columns: full
 ```
 
 </details>
@@ -750,11 +764,13 @@ series:
     yaxis_id: energy
     color: '#2196F3'
     float_precision: 2
+    show:
+      in_header: raw
     data_generator: >
       const hours = entity.attributes.hours;
 
       if (!hours || hours.length === 0) {
-        return [[Date.now(), 0]];
+        return [];
       }
 
       return hours.map((h) => {
@@ -766,11 +782,13 @@ series:
     yaxis_id: energy
     color: '#FF9800'
     float_precision: 2
+    show:
+      in_header: raw
     data_generator: >
       const hours = entity.attributes.hours;
 
       if (!hours || hours.length === 0) {
-        return [[Date.now(), 0]];
+        return [];
       }
 
       return hours.map((h) => {
@@ -783,25 +801,27 @@ series:
     color: '#F44336'
     stroke_width: 3
     float_precision: 2
+    show:
+      in_header: raw
     data_generator: >
       const hours = entity.attributes.hours;
 
       if (!hours || hours.length === 0) {
-        return [[Date.now(), 0]];
+        return [];
       }
 
       return hours.map((h) => {
         return [new Date(h.from).getTime() + 30 * 60 * 1000, h.costs];
       });
 apex_config:
-  chart:
-    height: 220
   xaxis:
     labels:
       datetimeUTC: false
   plotOptions:
     bar:
       columnWidth: 80%
+grid_options:
+  columns: full
 ```
 
 </details>
@@ -943,11 +963,13 @@ series:
     color: '#9E9E9E'
     float_precision: 2
     unit: €
+    show:
+      in_header: raw
     data_generator: >
       const invoices = entity.attributes.invoices;
 
       if (!invoices || invoices.length === 0) {
-        return [[Date.now(), 0]];
+        return [];
       }
 
       return invoices.map((i) => {
@@ -963,11 +985,13 @@ series:
     color: '#2196F3'
     float_precision: 2
     unit: €
+    show:
+      in_header: raw
     data_generator: >
       const invoices = entity.attributes.invoices;
 
       if (!invoices || invoices.length === 0) {
-        return [[Date.now(), 0]];
+        return [];
       }
 
       return invoices.map((i) => {
@@ -976,8 +1000,6 @@ series:
         return [d.getTime(), i.total_amount];
       });
 apex_config:
-  chart:
-    height: 240
   xaxis:
     labels:
       datetimeUTC: false
@@ -985,6 +1007,8 @@ apex_config:
   tooltip:
     x:
       format: MMMM
+grid_options:
+  columns: full
 ```
 
 </details>
@@ -1290,8 +1314,9 @@ series:
       for (let k = 1; k <= days; k++) { out.push([new Date(y, m, k).getTime(), byDay[k] || 0]); }
       return out;
 apex_config:
+  legend:
+    show: true
   chart:
-    height: 260
     stacked: true
   xaxis:
     labels:
@@ -1302,10 +1327,11 @@ apex_config:
   plotOptions:
     bar:
       columnWidth: 80%
-  tooltip:
-    x:
-      formatter: |
-        EVAL:function(val) { return "Day " + new Date(val).getDate(); }
+modern_tooltip:
+  time_format: |
+    [[[ return "Day " + time.getDate(); ]]]
+grid_options:
+  columns: full
 visibility:
   - condition: state
     entity: input_select.frank_costs_chart
@@ -1351,8 +1377,9 @@ series:
       for (let k = 1; k <= days; k++) { out.push([new Date(y, m, k).getTime(), byDay[k] || 0]); }
       return out;
 apex_config:
+  legend:
+    show: true
   chart:
-    height: 260
     stacked: true
   xaxis:
     labels:
@@ -1363,10 +1390,11 @@ apex_config:
   plotOptions:
     bar:
       columnWidth: 80%
-  tooltip:
-    x:
-      formatter: |
-        EVAL:function(val) { return "Day " + new Date(val).getDate(); }
+modern_tooltip:
+  time_format: |
+    [[[ return "Day " + time.getDate(); ]]]
+grid_options:
+  columns: full
 visibility:
   - condition: state
     entity: input_select.frank_costs_chart
@@ -1435,8 +1463,9 @@ series:
       for (let k = 1; k <= days; k++) { out.push([new Date(y, m, k).getTime(), byDay[k] || 0]); }
       return out;
 apex_config:
+  legend:
+    show: true
   chart:
-    height: 260
     stacked: true
   xaxis:
     labels:
@@ -1447,10 +1476,11 @@ apex_config:
   plotOptions:
     bar:
       columnWidth: 80%
-  tooltip:
-    x:
-      formatter: |
-        EVAL:function(val) { return "Day " + new Date(val).getDate(); }
+modern_tooltip:
+  time_format: |
+    [[[ return "Day " + time.getDate(); ]]]
+grid_options:
+  columns: full
 visibility:
   - condition: state
     entity: input_select.frank_costs_chart
@@ -1530,6 +1560,7 @@ type: custom:apexcharts-card
 header:
   show: true
   title: Real vs saved costs per month
+  show_states: false
 graph_span: 1y
 span:
   start: year
@@ -1577,8 +1608,9 @@ series:
       for (let m = 0; m < 12; m++) { const real = act[m] || 0; const saved = (exp[m] || 0) - real; out.push([new Date(y, m, 1).getTime(), saved]); }
       return out;
 apex_config:
+  legend:
+    show: true
   chart:
-    height: 260
     stacked: true
   xaxis:
     labels:
@@ -1589,10 +1621,11 @@ apex_config:
   plotOptions:
     bar:
       columnWidth: 70%
-  tooltip:
-    x:
-      formatter: |
-        EVAL:function(val) { return new Date(val).toLocaleString("en-GB", { month: "long", year: "numeric" }); }
+modern_tooltip:
+  time_format: |
+    [[[ return time.toLocaleString("en-GB", { month: "long", year: "numeric" }); ]]]
+grid_options:
+  columns: full
 ```
 
 </details>
@@ -1609,6 +1642,7 @@ type: custom:apexcharts-card
 header:
   show: true
   title: Real vs saved costs, last 12 months
+  show_states: false
 graph_span: 1y
 span:
   end: month
@@ -1662,8 +1696,9 @@ series:
       for (let k = 0; k < 12; k++) { const d = new Date(y, m0 + k, 15); const real = act[key(d)] || 0; const saved = (exp[key(d)] || 0) - real; out.push([d.getTime(), saved]); }
       return out;
 apex_config:
+  legend:
+    show: true
   chart:
-    height: 260
     stacked: true
   xaxis:
     labels:
@@ -1674,10 +1709,11 @@ apex_config:
   plotOptions:
     bar:
       columnWidth: 70%
-  tooltip:
-    x:
-      formatter: |
-        EVAL:function(val) { return new Date(val).toLocaleString("en-GB", { month: "long", year: "numeric" }); }
+modern_tooltip:
+  time_format: |
+    [[[ return time.toLocaleString("en-GB", { month: "long", year: "numeric" }); ]]]
+grid_options:
+  columns: full
 ```
 
 </details>
